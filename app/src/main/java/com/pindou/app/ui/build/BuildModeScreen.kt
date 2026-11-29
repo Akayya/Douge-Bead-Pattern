@@ -116,6 +116,7 @@ fun BuildModeScreen(
 
     var deducted by remember(pattern.id) { mutableStateOf(deductions.isDeducted(pattern.id)) }
     var showDeductDialog by remember(pattern.id) { mutableStateOf(false) }
+    var showResetDialog by remember(pattern.id) { mutableStateOf(false) }
     var autoPromptDone by remember(pattern.id) { mutableStateOf(false) }
     var lastFinished by remember(pattern.id) { mutableIntStateOf(-1) }
 
@@ -145,6 +146,10 @@ fun BuildModeScreen(
     }
 
     val total = pattern.beadCount
+    // done 是普通 MutableSet，靠 doneVersion 驱动重组；顶栏「重置」按钮的显示条件
+    // 和进度数字都在组合体里算，所以这里必须读一次，否则打勾后顶栏不刷新
+    @Suppress("UNUSED_EXPRESSION")
+    doneVersion
     val finished = done.count { it in pattern.cells.indices && pattern.cells[it] >= 0 }
     val remainMinutes = ((total - finished) / 100f * minutesPer100).roundToInt()
     val complete = total > 0 && finished == total
@@ -352,6 +357,50 @@ fun BuildModeScreen(
         if (view == BuildView.Board) focusTick++ else jumpTick++
     }
 
+    /**
+     * 清空全部打勾，图纸本身和豆仓库存都不动。
+     *
+     * 只清 done：DeductionStore 里的「已扣减」标记保留，所以同一张图纸再拼一遍
+     * 到 100% 也不会重复扣库存（要退库存请到色板页手动改）。
+     */
+    fun resetProgress() {
+        val cleared = done.size
+        done.clear()
+        doneVersion++
+        status = ""
+        scope.launch { snackbar.showSnackbar("已清空 $cleared 个勾，可以从头拼了") }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("清空施工进度？") },
+            text = {
+                Column {
+                    Text(
+                        "这张图纸上打过的 ${done.size} 个勾会全部清掉，回到没开始的状态。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "图纸本身不动，豆仓库存也不动；之前拼完扣过的库存不会重复扣。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetDialog = false
+                    resetProgress()
+                }) { Text("清空勾") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
     if (showDeductDialog && deduction != null) {
         AlertDialog(
             onDismissRequest = { showDeductDialog = false },
@@ -429,6 +478,12 @@ fun BuildModeScreen(
                         persist()
                         onBack()
                     }) { Text("返回") }
+                },
+                // 只有真打过勾才显示，避免新图纸上挂个没用的按钮
+                actions = {
+                    if (done.isNotEmpty()) {
+                        TextButton(onClick = { showResetDialog = true }) { Text("重置") }
+                    }
                 },
             )
         },
