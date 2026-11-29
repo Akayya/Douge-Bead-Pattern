@@ -1,6 +1,7 @@
 package com.pindou.app.ui.library
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,7 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.pindou.app.data.Palette
 import com.pindou.app.data.Pattern
 import com.pindou.app.data.PatternFile
@@ -123,6 +127,10 @@ fun LibraryScreen(
         PatternFile.Outcome.Failure("导入功能不可用")
     },
     onSetTags: (Pattern, List<String>) -> Unit = { _, _ -> },
+    /** 批量删除；返回是否成功留了快照（与单张删除语义一致）。 */
+    onDeleteMany: suspend (List<Pattern>) -> Boolean = { true },
+    /** 给多张图纸追加标签（与已有标签合并，不是覆盖）。 */
+    onAddTagsMany: (List<Pattern>, List<String>) -> Unit = { _, _ -> },
 ) {
     var renameTarget by remember { mutableStateOf<Pattern?>(null) }
     var tagTarget by remember { mutableStateOf<Pattern?>(null) }
@@ -140,6 +148,12 @@ fun LibraryScreen(
     var importNotice by remember { mutableStateOf<String?>(null) }
     var scrollTopAfterImport by remember { mutableStateOf(false) }
     var onboarded by remember { mutableStateOf(readOnboarded(context)) }
+    // 多选模式：长按菜单里的「多选」进入，选中的图纸用选择态卡片展示
+    var selecting by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkTagOpen by remember { mutableStateOf(false) }
+    var bulkDeleteOpen by remember { mutableStateOf(false) }
+    var sharingBatch by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val collator = remember { Collator.getInstance(Locale.SIMPLIFIED_CHINESE) }
@@ -202,6 +216,16 @@ fun LibraryScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    if (selecting) {
+                        Column {
+                            Text("已选 ${selectedIds.size} 张", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "点图纸加选或取消，右上角可全选",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
                     Column {
                         Text("豆格", style = MaterialTheme.typography.titleLarge)
                         Text(
@@ -214,8 +238,31 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    }
                 },
                 actions = {
+                    if (selecting) {
+                        Text(
+                            text = "全选",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable { selectedIds = visible.map { it.id }.toSet() }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "取消",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clickable {
+                                    selecting = false
+                                    selectedIds = emptySet()
+                                }
+                                .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                        )
+                        return@TopAppBar
+                    }
                     Text(
                         text = "关于",
                         style = MaterialTheme.typography.labelLarge,
@@ -359,6 +406,65 @@ fun LibraryScreen(
                 }
             }
 
+            if (selecting) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val hasSelection = selectedIds.isNotEmpty()
+                    OutlinedButton(
+                        onClick = { bulkTagOpen = true },
+                        modifier = Modifier.weight(1f),
+                        enabled = hasSelection,
+                    ) { Text("打标签") }
+                    OutlinedButton(
+                        onClick = {
+                            if (sharingBatch || !hasSelection) return@OutlinedButton
+                            sharingBatch = true
+                            val chosen = patterns.filter { it.id in selectedIds }
+                            scope.launch {
+                                val uris = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        PatternFile.shareMany(
+                                            context,
+                                            chosen.map { it to paletteFor(it.paletteId) },
+                                        )
+                                    }.getOrNull()
+                                }
+                                sharingBatch = false
+                                if (uris.isNullOrEmpty()) {
+                                    snackbar.showSnackbar("分享失败，检查存储空间")
+                                    return@launch
+                                }
+                                val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                    type = PatternFile.MIME
+                                    putParcelableArrayListExtra(
+                                        Intent.EXTRA_STREAM,
+                                        ArrayList<android.net.Uri>(uris),
+                                    )
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                val opened = runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(send, "分享 ${uris.size} 张图纸"),
+                                    )
+                                }.isSuccess
+                                if (!opened) snackbar.showSnackbar("没有可分享的应用")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = hasSelection && !sharingBatch,
+                    ) { Text(if (sharingBatch) "准备中…" else "分享") }
+                    OutlinedButton(
+                        onClick = { bulkDeleteOpen = true },
+                        modifier = Modifier.weight(1f),
+                        enabled = hasSelection,
+                    ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+
             when {
                 patterns.isEmpty() -> {
                     Box(
@@ -426,12 +532,136 @@ fun LibraryScreen(
                                 onDuplicate = { onDuplicate(pattern) },
                                 onDelete = { deleteTarget = pattern },
                                 onEditTags = { tagTarget = pattern },
+                                selecting = selecting,
+                                selected = pattern.id in selectedIds,
+                                onToggleSelect = {
+                                    selectedIds = if (pattern.id in selectedIds) {
+                                        selectedIds - pattern.id
+                                    } else {
+                                        selectedIds + pattern.id
+                                    }
+                                },
+                                onEnterSelect = {
+                                    selecting = true
+                                    selectedIds = setOf(pattern.id)
+                                },
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (bulkDeleteOpen) {
+        val targets = patterns.filter { it.id in selectedIds }
+        AlertDialog(
+            onDismissRequest = { bulkDeleteOpen = false },
+            title = { Text("删除 ${targets.size} 张图纸？") },
+            text = {
+                Column {
+                    Text(
+                        text = targets.take(5).joinToString("、") { it.name } +
+                            if (targets.size > 5) " 等 ${targets.size} 张" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "图纸会从这台手机里删掉。删除前会自动留一份快照，删错了可在「关于 → 本地快照」恢复。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    bulkDeleteOpen = false
+                    val list = targets
+                    scope.launch {
+                        val snapshotted = onDeleteMany(list)
+                        selectedIds = emptySet()
+                        selecting = false
+                        snackbar.showSnackbar(
+                            if (snapshotted) {
+                                "已删除 ${list.size} 张图纸（已留快照）"
+                            } else {
+                                "已删除 ${list.size} 张，但自动快照失败"
+                            },
+                        )
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { bulkDeleteOpen = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (bulkTagOpen) {
+        var text by remember { mutableStateOf("") }
+        val typed = remember(text) { PatternTags.parse(text) }
+        val targets = patterns.filter { it.id in selectedIds }
+        AlertDialog(
+            onDismissRequest = { bulkTagOpen = false },
+            title = { Text("给 ${targets.size} 张加标签") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("空格或逗号分隔") },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "标签会追加到每张图纸已有的标签后面，每张最多 ${PatternTags.MAX_TAGS} 个。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val suggestions = allTags.filter { it !in typed }
+                    if (suggestions.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "点一下直接加上",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(suggestions) { tag ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        text = PatternTags.normalize(typed + tag).joinToString(" ")
+                                    },
+                                    label = {
+                                        Text("#$tag", style = MaterialTheme.typography.labelMedium)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = typed.isNotEmpty() && targets.isNotEmpty(),
+                    onClick = {
+                        val added = typed
+                        val list = targets
+                        bulkTagOpen = false
+                        onAddTagsMany(list, added)
+                        scope.launch {
+                            snackbar.showSnackbar("已给 ${list.size} 张加上 ${added.size} 个标签")
+                        }
+                    },
+                ) { Text("加上") }
+            },
+            dismissButton = {
+                TextButton(onClick = { bulkTagOpen = false }) { Text("取消") }
+            },
+        )
     }
 
     importNotice?.let { text ->
@@ -631,6 +861,10 @@ private fun PatternRow(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onEditTags: () -> Unit,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    onEnterSelect: () -> Unit = {},
 ) {
     val stamp = remember(pattern.updatedAt) {
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(pattern.updatedAt))
@@ -640,7 +874,10 @@ private fun PatternRow(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = { menu = true }),
+                .combinedClickable(
+                    onClick = { if (selecting) onToggleSelect() else onClick() },
+                    onLongClick = if (selecting) null else ({ menu = true }),
+                ),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
@@ -648,6 +885,10 @@ private fun PatternRow(
                 modifier = Modifier.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (selecting) {
+                    Checkbox(checked = selected, onCheckedChange = null)
+                    Spacer(Modifier.width(2.dp))
+                }
                 PatternThumb(pattern = pattern, palette = palette, size = 64.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -712,6 +953,7 @@ private fun PatternRow(
             DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; onRename() })
             DropdownMenuItem(text = { Text("复制一份") }, onClick = { menu = false; onDuplicate() })
             DropdownMenuItem(text = { Text("标签…") }, onClick = { menu = false; onEditTags() })
+            DropdownMenuItem(text = { Text("多选") }, onClick = { menu = false; onEnterSelect() })
             DropdownMenuItem(
                 text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                 onClick = { menu = false; onDelete() },

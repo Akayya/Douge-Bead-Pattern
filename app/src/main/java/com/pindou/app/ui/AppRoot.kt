@@ -147,6 +147,29 @@ fun AppRoot() {
                 val index = patterns.indexOfFirst { it.id == updated.id }
                 if (index >= 0) patterns[index] = updated
             },
+            // 批量删除：只留一次快照，然后逐张删文件与缩略图
+            onDeleteMany = { list ->
+                val snapshotted = withContext(Dispatchers.IO) {
+                    runCatching { SnapshotStore.create(context) }.isSuccess
+                }
+                val ids = list.mapTo(HashSet()) { it.id }
+                for (p in list) {
+                    PatternStore.delete(context, p.id)
+                    PatternThumbCache.delete(context, p.id)
+                }
+                patterns.removeAll { it.id in ids }
+                snapshotted
+            },
+            // 批量加标签：并进各自已有的标签，不覆盖
+            onAddTagsMany = { list, tags ->
+                val byId = patterns.withIndex().associate { (i, p) -> p.id to i }
+                for (p in list) {
+                    val merged = PatternTags.normalize(p.tags + tags)
+                    val updated = p.copyWith(tags = merged)
+                    PatternStore.save(context, updated)
+                    byId[updated.id]?.let { index -> patterns[index] = updated }
+                }
+            },
             onRestore = { p ->
                 PatternStore.save(context, p)
                 if (patterns.none { it.id == p.id }) patterns.add(0, p)

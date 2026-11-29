@@ -174,6 +174,28 @@ object PatternFile {
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
 
+    /**
+     * 批量分享：只清一次缓存目录，再按顺序写 N 个文件。
+     * 文件名带序号，避免同名图纸在同一秒里互相覆盖。
+     */
+    fun shareMany(context: Context, items: List<Pair<Pattern, Palette>>): List<Uri> {
+        require(items.isNotEmpty()) { "没有可分享的图纸" }
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "?"
+        return items.mapIndexed { index, (pattern, palette) ->
+            val file = File(
+                dir,
+                "豆格图纸-${safeBaseName(pattern.name)}-$stamp-$index.json",
+            )
+            file.writeText(encode(pattern, palette, version))
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }
+    }
+
     fun readText(context: Context, uri: Uri): String {
         val input = context.contentResolver.openInputStream(uri)
             ?: throw ImportException("无法读取所选文件")
