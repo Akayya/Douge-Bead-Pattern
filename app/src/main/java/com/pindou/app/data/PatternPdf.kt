@@ -21,8 +21,11 @@ import kotlin.math.ceil
 /**
  * A4 施工图 PDF：
  * 第 1 页是总览 + 色号清单（含成本），后面按拼豆板切块，
- * 每页固定 29×29（一块板）或 58×58（2×2 块板），页边界与板边界对齐，
- * 每页有页码、行列范围和拼接线，方便逐页拼起来施工。
+ * 每页固定 29×29（一块板）或 58×58（2×2 块板），页边界与板边界对齐。
+ *
+ * 29 模式是 **1:1 实物尺寸**：每格 5mm，整块 29 格 = 145mm（对应 14.5cm 拼豆板），
+ * 打印后可直接垫在板下照着拼；58 模式受 A4 页宽限制只能缩小到 3.3mm/格，仅作对照。
+ * 每张图纸页都印一条 100mm 校准尺，用来验证打印机有没有偷偷缩放。
  */
 object PatternPdf {
 
@@ -36,6 +39,15 @@ object PatternPdf {
     private const val MARGIN = 26f
     private const val HEADER = 44f
     private const val FOOTER = 26f
+
+    // ---- 物理尺寸 ----
+    // 1mm = 72/25.4 pt。手工拼豆板是 5mm 一格（29 格 = 145mm），29 模式按此出图，
+    // 打印后可直接垫在板下照着拼；58 模式 5mm 会撑到 290mm 超出 A4，只能按页宽缩放。
+    private const val PT_PER_MM = 72f / 25.4f
+    private const val BEAD_MM = 5f
+    private const val RULER_MM = 100f
+    private const val RULER_GAP = 42f
+    private const val RULER_MAX_Y = 742f
 
     fun export(
         context: Context,
@@ -111,6 +123,20 @@ object PatternPdf {
                 "共 ${pageCount(pattern.width, pattern.height, span) - 1} 页图纸",
             MARGIN, y, text,
         )
+        // 打印须知：只在清单还没超出版面时插（超过 52 色本来就溢出，别再往里叠字）
+        if (usage.size <= 52) {
+            y += 11f
+            text.textSize = 8.5f
+            c.drawText(
+                if (isTrueScale(span))
+                    "打印选「实际大小 / 100%」：每格 5mm，29 格正好 145mm，能垫在板下照着拼。"
+                else
+                    "这是缩小预览（每格约 ${cellMmText(span)}mm），只能照着数格子，不能垫在板下。",
+                MARGIN, y, text,
+            )
+            y += 11f
+            c.drawText("每页图纸下方有 100mm 校准尺，打完先量一下再动手。", MARGIN, y, text)
+        }
         text.color = Color.BLACK
         y += 16f
         fill.color = Color.parseColor("#33000000")
@@ -181,14 +207,11 @@ object PatternPdf {
         val cols = minOf(span, pattern.width - x0)
         val rows = minOf(span, pattern.height - y0)
 
-        val availW = A4_W - MARGIN * 2
-        val availH = A4_H - MARGIN * 2 - HEADER - FOOTER
-        // 整页按完整板宽排版：不足一板的末页也保持同样的格子和原点，拼页时不会错位
-        val cell = minOf(availW / span, availH / span)
-        val board = span * cell
-        val gridLeft = MARGIN + (availW - board) / 2f
-        // 各页统一从页眉下方起笔，末页不足一板时也保持相同原点，拼页不会错位
-        val gridTop = MARGIN + HEADER + 8f
+        // 格宽只由 span 决定，与 tileX/tileY、剩余 cols/rows 无关，保证跨页原点一致
+        val g = grid(span)
+        val cell = g.cell
+        val gridLeft = g.left
+        val gridTop = g.top
 
         // 页眉
         text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -200,7 +223,7 @@ object PatternPdf {
         text.color = Color.DKGRAY
         c.drawText(
             "图纸 $pageNo / $pageTotal · 列 ${x0 + 1}–${x0 + cols} · 行 ${y0 + 1}–${y0 + rows}" +
-                " · 每页 $span 格",
+                " · 每页 $span 格 · " + scaleNote(span),
             MARGIN, MARGIN + 26f, text,
         )
         text.color = Color.BLACK
@@ -312,6 +335,9 @@ object PatternPdf {
             }
         }
 
+        // 校准尺：每张图纸页都印，用户打完先量一下再动手
+        drawCalibrationRuler(c, text, span)
+
         // 拼接提示
         text.textSize = 8f
         text.color = Color.GRAY
@@ -369,6 +395,116 @@ object PatternPdf {
 
     private fun normalizeSpan(boardSpan: Int): Int =
         if (boardSpan == BOARD_LARGE) BOARD_LARGE else BOARD_SMALL
+
+    // ---- 纯计算：单位、格宽、网格落点、校准尺 ----
+    // 这些不碰 Canvas，全部可在 JVM 单测里验（见 PatternPdfScaleTest）。
+
+    internal fun mmToPt(mm: Float): Float = mm * PT_PER_MM
+
+    internal fun ptToMm(pt: Float): Float = pt / PT_PER_MM
+
+    /** 29 模式是 1:1 实物尺寸；58 模式受 A4 页宽限制只能缩小。 */
+    internal fun isTrueScale(boardSpan: Int): Boolean = normalizeSpan(boardSpan) == BOARD_SMALL
+
+    /**
+     * 每格边长（pt）。29 模式固定 5mm，58 模式按可用页宽自适应。
+     *
+     * 必须按 span 硬分流，别写成 minOf(5mm, availW/span)：后者在 58 模式下会悄悄退回
+     * 自适应，看代码的人就分不清到底哪种模式是真尺寸。
+     */
+    internal fun cellPt(boardSpan: Int): Float {
+        val span = normalizeSpan(boardSpan)
+        if (span == BOARD_SMALL) return BEAD_MM * PT_PER_MM
+        val availW = A4_W - MARGIN * 2
+        val availH = A4_H - MARGIN * 2 - HEADER - FOOTER
+        return minOf(availW / span, availH / span)
+    }
+
+    internal fun cellMm(boardSpan: Int): Float = ptToMm(cellPt(boardSpan))
+
+    /** 若干格连起来的物理长度（mm）。末页只裁列数、不改格宽，所以乘数用实际列数。 */
+    internal fun boardMm(count: Int, boardSpan: Int): Float = count * cellMm(boardSpan)
+
+    internal fun rulerPt(): Float = RULER_MM * PT_PER_MM
+
+    internal fun rulerY(boardSpan: Int): Float {
+        val span = normalizeSpan(boardSpan)
+        val bottom = MARGIN + HEADER + 8f + span * cellPt(span)
+        return minOf(bottom + RULER_GAP, RULER_MAX_Y)
+    }
+
+    internal fun cellMmText(boardSpan: Int): String =
+        String.format(Locale.US, "%.2f", cellMm(boardSpan))
+
+    internal data class Grid(val left: Float, val top: Float, val cell: Float, val board: Float)
+
+    /**
+     * 网格在页面上的落点。left/board 只由 span 决定，与 tileX/tileY、剩余行列数无关——
+     * 这是"每页原点一致、几张纸拼起来不错位"的根据，别改成按实际 cols/rows 算。
+     */
+    internal fun grid(boardSpan: Int): Grid {
+        val span = normalizeSpan(boardSpan)
+        val cell = cellPt(span)
+        val board = span * cell
+        val availW = A4_W - MARGIN * 2
+        return Grid(
+            left = MARGIN + (availW - board) / 2f,
+            top = MARGIN + HEADER + 8f,
+            cell = cell,
+            board = board,
+        )
+    }
+
+    private fun scaleNote(span: Int): String =
+        if (isTrueScale(span)) "每格 ${cellMmText(span)}mm 实物（1:1）"
+        else "缩小预览 ${cellMmText(span)}mm/格"
+
+    /** 100mm 校准尺：打完拿尺子量一下，就能判断打印机有没有偷偷缩放。 */
+    private fun drawCalibrationRuler(c: Canvas, text: Paint, span: Int) {
+        val x0 = MARGIN
+        val len = rulerPt()
+        val x1 = x0 + len
+        val y = rulerY(span)
+        val ink = Paint().apply {
+            isAntiAlias = false
+            style = Paint.Style.STROKE
+            strokeWidth = 0.9f
+            color = Color.parseColor("#CC101018")
+        }
+        c.drawLine(x0, y, x1, y, ink)
+        c.drawLine(x0, y - 6f, x0, y + 6f, ink)
+        c.drawLine(x1, y - 6f, x1, y + 6f, ink)
+        for (i in 1 until 10) {
+            val x = x0 + len * i / 10f
+            c.drawLine(x, y - 2.5f, x, y + 2.5f, ink)
+        }
+
+        text.typeface = Typeface.DEFAULT
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = 8f
+        text.color = Color.DKGRAY
+        c.drawText("校准尺 · 这一段应该正好 100mm", x0, y - 10f, text)
+        text.textSize = 7f
+        text.color = Color.GRAY
+        c.drawText("0", x0, y + 12f, text)
+        c.drawText("50", x0 + len / 2f - 3.5f, y + 12f, text)
+        c.drawText("100mm", x1 + 3f, y + 12f, text)
+
+        text.textSize = 7.5f
+        if (isTrueScale(span)) {
+            c.drawText("打印时选「实际大小 / 100%」，别选「适合页面」。", x0, y + 26f, text)
+            c.drawText("量出来不是 100mm，就是缩放没设对，改回 100% 重打。", x0, y + 37f, text)
+        } else {
+            c.drawText("打印时选「实际大小 / 100%」，这条尺一样能量。", x0, y + 26f, text)
+            c.drawText(
+                "58 模式是缩小预览（每格约 ${cellMmText(span)}mm），" +
+                    "只能照着数格子，不能垫在板下。",
+                x0, y + 37f, text,
+            )
+        }
+        text.textAlign = Paint.Align.LEFT
+        text.color = Color.BLACK
+    }
 
     private fun spanTitle(span: Int): String =
         if (span == BOARD_LARGE) "2×2 块拼豆板" else "单块拼豆板"

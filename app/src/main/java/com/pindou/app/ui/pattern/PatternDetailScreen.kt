@@ -587,7 +587,7 @@ fun PatternDetailScreen(
             text = {
                 Column {
                     Text(
-                        "按拼豆板分页，页边不会切在板中间；不足一板的末页保持同样格子大小。",
+                        "按拼豆板分页，页边不会切在板中间。29 模式按实物 5mm/格出图，\n打印时记得选 100%，纸上有一条校准尺可以量。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -603,10 +603,10 @@ fun PatternDetailScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                         Column {
-                            Text("每页 29 × 29", style = MaterialTheme.typography.bodyLarge)
+                            Text("每页 29 × 29（1:1 实物）", style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 "单块板 · 共 ${PatternPdf.pageCount(current, PatternPdf.BOARD_SMALL)} 页" +
-                                    " · 格子大，印出色号",
+                                    " · 每格 5mm、印色号，能垫在板下照着拼",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -623,10 +623,10 @@ fun PatternDetailScreen(
                         )
                         Spacer(Modifier.width(4.dp))
                         Column {
-                            Text("每页 58 × 58", style = MaterialTheme.typography.bodyLarge)
+                            Text("每页 58 × 58（缩小）", style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 "2×2 块板 · 共 ${PatternPdf.pageCount(current, PatternPdf.BOARD_LARGE)} 页" +
-                                    " · 省纸，不印色号字",
+                                    " · 每格约 3.3mm，只是预览，不能垫板",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
