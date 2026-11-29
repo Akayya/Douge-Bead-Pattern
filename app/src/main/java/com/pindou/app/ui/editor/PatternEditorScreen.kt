@@ -63,6 +63,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -239,6 +240,9 @@ fun PatternEditorScreen(
                 changed = true
             }
         }
+        // 任何真正的改动都在这里打上"脏"标记：单击画笔走的是 applyCells 而不是 paintLine，
+        // 以前只置 version 不置 dirty，导致"画了几格 → 按返回"被当成没改过、直接丢弃。
+        if (changed) dirty = true
         return changed
     }
 
@@ -301,6 +305,12 @@ fun PatternEditorScreen(
         dirty = false
         scope.launch { snackbar.showSnackbar("已保存") }
         if (exit) onBack()
+    }
+
+    // 系统返回键也要"脏就保存"：AppRoot 的 BackHandler 会直接回图纸库，
+    // 那样画了半天按一下手势就白画了。这里注册得更晚，优先级更高。
+    BackHandler {
+        if (dirty) save(true) else onBack()
     }
 
     Scaffold(
