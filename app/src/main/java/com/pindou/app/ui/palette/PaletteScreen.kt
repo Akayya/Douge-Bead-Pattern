@@ -64,6 +64,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pindou.app.ui.loadPickBitmap
 import com.pindou.app.data.BeadColor
 import com.pindou.app.data.ColorPick
 import com.pindou.app.data.HexColor
@@ -830,31 +831,6 @@ private const val MAX_CSV_BYTES = 2 * 1024 * 1024
 
 /** 校准吸管照片的长边上限：再大就没必要，220dp 预览也看不出差别。 */
 private const val MAX_PICK_SIDE = 1024
-
-/**
- * 读一张相册照片用于吸管：先按 2 的幂抽样解码，再精确缩到长边 ≤ maxDim，避免大图 OOM。
- * 失败返回 null，由调用方提示，不崩。
- */
-private fun loadPickBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? = runCatching {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    val longSide = max(bounds.outWidth, bounds.outHeight)
-    if (longSide <= 0) return@runCatching null
-    var sample = 1
-    while (longSide / sample > maxDim * 2) sample *= 2
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    val decoded = context.contentResolver.openInputStream(uri)
-        ?.use { BitmapFactory.decodeStream(it, null, opts) }
-        ?: return@runCatching null
-    val decodedLong = max(decoded.width, decoded.height)
-    if (decodedLong <= maxDim) return@runCatching decoded
-    val ratio = maxDim.toFloat() / decodedLong
-    val outW = max(1, (decoded.width * ratio).roundToInt())
-    val outH = max(1, (decoded.height * ratio).roundToInt())
-    val scaled = Bitmap.createScaledBitmap(decoded, outW, outH, true)
-    if (scaled !== decoded) decoded.recycle()
-    scaled
-}.getOrNull()
 
 /** 拿 SAF 文件名，给色板起个默认名字；读不到就用兜底名。 */
 private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching {

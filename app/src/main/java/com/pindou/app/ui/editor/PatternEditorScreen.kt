@@ -62,6 +62,21 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+import com.pindou.app.ui.loadPickBitmap
 
 private enum class EditorTool(val label: String) {
     Brush("画笔"),
@@ -168,6 +183,30 @@ fun PatternEditorScreen(
     var showBrushPicker by remember { mutableStateOf(false) }
     var showTargetPicker by remember { mutableStateOf(false) }
     var mirror by remember { mutableStateOf(false) }
+    // 垫底图：只活在一次编辑会话里，不写进图纸文件（保存后图纸里没有这张图）
+    var underlay by remember { mutableStateOf<Bitmap?>(null) }
+    var underlayVisible by remember { mutableStateOf(true) }
+    var underlayAlpha by remember { mutableFloatStateOf(0.50f) }
+    var showUnderlaySheet by remember { mutableStateOf(false) }
+    var pickingUnderlay by remember { mutableStateOf(false) }
+
+    val underlayPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pickingUnderlay = true
+        scope.launch {
+            val decoded = withContext(Dispatchers.IO) { loadPickBitmap(context, uri, 1024) }
+            pickingUnderlay = false
+            if (decoded == null) {
+                snackbar.showSnackbar("图片读取失败，换一张试试")
+            } else {
+                // 刻意不 recycle 旧图：上一帧可能还在绘制它，回收会崩 (trying to use a recycled bitmap)
+                underlay = decoded
+                underlayVisible = true
+            }
+        }
+    }
     var shapePreview by remember { mutableStateOf<ShapePreview?>(null) }
 
     // 色条只放本图用到的色，另外保证当前画笔色一定在里面
@@ -430,13 +469,42 @@ fun PatternEditorScreen(
                     val cell = base * scale
                     val ox = (size.width - pattern.width * cell) / 2f + offset.x
                     val oy = (size.height - pattern.height * cell) / 2f + offset.y
+                    val gridW = pattern.width * cell
+                    val gridH = pattern.height * cell
+                    val bitmap = underlay
+                    val showImage = bitmap != null && underlayVisible
+                    if (bitmap != null && showImage) {
+                        // 等比缩放进网格矩形并居中，不拉伸
+                        val fit = minOf(gridW / bitmap.width, gridH / bitmap.height)
+                        val w = bitmap.width * fit
+                        val h = bitmap.height * fit
+                        drawImage(
+                            image = bitmap.asImageBitmap(),
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(bitmap.width, bitmap.height),
+                            dstOffset = IntOffset(
+                                (ox + (gridW - w) / 2f).roundToInt(),
+                                (oy + (gridH - h) / 2f).roundToInt(),
+                            ),
+                            dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+                            alpha = underlayAlpha,
+                            filterQuality = FilterQuality.Medium,
+                        )
+                    }
                     for (y in 0 until pattern.height) {
                         for (x in 0 until pattern.width) {
                             val v = cells[y * pattern.width + x]
                             val left = ox + x * cell
                             val top = oy + y * cell
+                            // 有底图时空格画成半透明"薄纱"：既能透出下面的图，又能看出这里是空的
                             val argb = if (v < 0) EMPTY_COLOR else (palette.get(v)?.argb ?: EMPTY_COLOR)
-                            drawRect(Color(argb), Offset(left, top), Size(cell, cell))
+                            val color = if (v < 0 && showImage) {
+                                // 薄纱只留 15%：再高就把底图糊掉了，描图时看不清
+                                Color(argb).copy(alpha = 0.15f)
+                            } else {
+                                Color(argb)
+                            }
+                            drawRect(color, Offset(left, top), Size(cell, cell))
                         }
                     }
                     val preview = shapePreview
@@ -504,6 +572,11 @@ fun PatternEditorScreen(
                     onClick = { mirror = !mirror },
                     label = { Text("左右镜像") },
                 )
+                FilterChip(
+                    selected = underlay != null && underlayVisible,
+                    onClick = { showUnderlaySheet = true },
+                    label = { Text(if (underlay == null) "垫底图" else "垫底图 ●") },
+                )
             }
 
             LazyRow(
@@ -565,6 +638,67 @@ fun PatternEditorScreen(
                 ) { Text("替换此色") }
             }
         }
+    }
+
+    if (showUnderlaySheet) {
+        AlertDialog(
+            onDismissRequest = { showUnderlaySheet = false },
+            title = { Text("垫底图描图") },
+            text = {
+                Column {
+                    Text(
+                        "选一张参考图垫在画布下面，照着格子描。这张图只在本次编辑里用，不会存进图纸，也不会被导出。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            underlayPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !pickingUnderlay,
+                    ) {
+                        Text(
+                            when {
+                                pickingUnderlay -> "读取中…"
+                                underlay == null -> "选一张图"
+                                else -> "换一张图"
+                            },
+                        )
+                    }
+
+                    if (underlay != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "透明度 ${(underlayAlpha * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Slider(
+                            value = underlayAlpha,
+                            onValueChange = { underlayAlpha = it },
+                            valueRange = 0.15f..0.80f,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(
+                                selected = underlayVisible,
+                                onClick = { underlayVisible = !underlayVisible },
+                                label = { Text(if (underlayVisible) "显示中" else "已隐藏") },
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(onClick = { underlay = null }) { Text("移除图片") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showUnderlaySheet = false }) { Text("完成") }
+            },
+        )
     }
 
     if (showReplace) {
