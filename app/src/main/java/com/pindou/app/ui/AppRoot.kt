@@ -299,6 +299,14 @@ fun AppRoot() {
                         val index = patterns.indexOfFirst { it.id == updated.id }
                         if (index >= 0) patterns[index] = updated
                     },
+                    paletteOptions = { store.availablePalettes() },
+                    paletteEnabledColors = { id -> store.enabledColors(id) },
+                    // 换色板另存的新图纸：入库、插到最前、直接打开它
+                    onSaveCopy = { copy ->
+                        PatternStore.save(context, copy)
+                        patterns.add(0, copy)
+                        screen = Screen.Detail(copy.id)
+                    },
                 )
             }
         }

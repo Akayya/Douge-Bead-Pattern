@@ -3,6 +3,8 @@ package com.pindou.app.ui.pattern
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,10 +58,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.pindou.app.data.BeadColor
 import com.pindou.app.data.CostSettings
 import com.pindou.app.data.InventoryStore
 import com.pindou.app.data.MaterialListCsv
 import com.pindou.app.data.Palette
+import com.pindou.app.data.PaletteRemap
 import com.pindou.app.data.Pattern
 import com.pindou.app.data.PatternCleaner
 import com.pindou.app.data.PatternExporter
@@ -82,6 +88,12 @@ fun PatternDetailScreen(
     onEdit: () -> Unit = {},
     onBuild: () -> Unit = {},
     onPatternChanged: (Pattern) -> Unit = {},
+    /** 换色板时可选的其它色板（延迟取值，避免每次重组都读磁盘）。 */
+    paletteOptions: () -> List<Palette> = { emptyList() },
+    /** 某色板里「我有」的色号；换色板默认只在这些色号里选。 */
+    paletteEnabledColors: (String) -> List<BeadColor> = { emptyList() },
+    /** 换板后另存的新图纸（调用方负责入库并打开）。 */
+    onSaveCopy: (Pattern) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -90,6 +102,9 @@ fun PatternDetailScreen(
     var showClean by remember { mutableStateOf(false) }
     var showReduce by remember { mutableStateOf(false) }
     var showCanvas by remember { mutableStateOf(false) }
+    var showRemap by remember { mutableStateOf(false) }
+    var remapTargetId by remember(pattern.id) { mutableStateOf("") }
+    var remapOnlyOwned by remember { mutableStateOf(true) }
     val cost = remember { CostSettings(context) }
     var editPrice by remember { mutableStateOf(false) }
     var editMinutes by remember { mutableStateOf(false) }
@@ -332,6 +347,15 @@ fun PatternDetailScreen(
                     OutlinedButton(onClick = { showCanvas = true }, modifier = Modifier.weight(1f)) {
                         Text("画布")
                     }
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { showRemap = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("换成别的色板")
                 }
             }
 
@@ -640,6 +664,160 @@ fun PatternDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showPdfOptions = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (showRemap) {
+        // 延迟到打开弹窗时才读色板列表（读磁盘），平时不花这个钱
+        val options = remember(showRemap) {
+            runCatching { paletteOptions() }.getOrDefault(emptyList())
+                .filter { it.id != current.paletteId }
+        }
+        val target = options.firstOrNull { it.id == remapTargetId } ?: options.firstOrNull()
+        val candidates = when {
+            target == null -> emptyList()
+            remapOnlyOwned -> paletteEnabledColors(target.id)
+            else -> target.colors
+        }
+        val preview = remember(current.id, current.cells, target?.id, remapOnlyOwned) {
+            if (target == null) {
+                null
+            } else {
+                PaletteRemap.remap(current.cells, palette, target, candidates)
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showRemap = false },
+            title = { Text("换成别的色板") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    if (options.isEmpty()) {
+                        Text(
+                            "只有一个色板可以换。先到「色板」页导入别的牌子的 CSV，再回来。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            "把这张图的每个色号换成目标色板里最接近的。会另存一份副本，原图不动。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        options.forEach { option ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { remapTargetId = option.id }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = target?.id == option.id,
+                                    onClick = { remapTargetId = option.id },
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Column {
+                                    Text(option.title, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = "${option.count} 色" +
+                                            if (option.id == target?.id) " · 可用 ${candidates.size} 色" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        FilterChip(
+                            selected = remapOnlyOwned,
+                            onClick = { remapOnlyOwned = !remapOnlyOwned },
+                            label = { Text("只用手上有的色号") },
+                        )
+
+                        if (preview != null) {
+                            Spacer(Modifier.height(10.dp))
+                            HorizontalDivider()
+                            Spacer(Modifier.height(10.dp))
+                            Text("预计变化", style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${preview.sourceColors} 个色号 → ${preview.targetColors} 个" +
+                                    if (preview.mergedColors > 0) {
+                                        "（${preview.mergedColors} 个会合并）"
+                                    } else {
+                                        ""
+                                    },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = "${preview.changedCells} 格颜色会变",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (preview.farCount > 0) {
+                                Text(
+                                    text = "${preview.farCount} 个色号色差较大：",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                preview.pairs
+                                    .filter { it.distance > PaletteRemap.FAR_DISTANCE }
+                                    .take(3)
+                                    .forEach { pair ->
+                                        Text(
+                                            text = "　${pair.fromCode} → ${pair.toCode}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                            }
+                            if (current.doneCount > 0) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "这张图已拼 ${current.doneCount} 颗，换色后建议核对这部分。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "这张图没法映射到这个色板：色号对不上，或者该色板里没有可用色号。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = preview != null && target != null,
+                    onClick = {
+                        val mapped = preview ?: return@TextButton
+                        val dest = target ?: return@TextButton
+                        val now = System.currentTimeMillis()
+                        val copy = current.copyWith(
+                            id = Pattern.newId(),
+                            name = "${current.name} · 换色板",
+                            paletteId = dest.id,
+                            cells = mapped.cells,
+                            createdAt = now,
+                            updatedAt = now,
+                            // 换板不改格子位置，进度保留；颜色可能已经不同，弹窗里已提示
+                            done = current.done.toMutableSet(),
+                        )
+                        showRemap = false
+                        onSaveCopy(copy)
+                    },
+                ) { Text("另存为副本") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemap = false }) { Text("取消") }
             },
         )
     }
