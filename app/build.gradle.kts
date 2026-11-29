@@ -22,8 +22,8 @@ android {
         applicationId = "com.pindou.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 41
-        versionName = "0.6.34"
+        versionCode = 42
+        versionName = "0.6.35"
     }
 
     signingConfigs {

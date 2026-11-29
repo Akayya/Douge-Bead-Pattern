@@ -54,8 +54,18 @@ fun AppRoot() {
     var screen by remember { mutableStateOf<Screen>(Screen.Library) }
     val appScope = rememberCoroutineScope()
 
-    // 系统返回键在子页面里要能退回图纸库，而不是直接退出 App
-    BackHandler(enabled = screen != Screen.Library) { screen = Screen.Library }
+    // 系统返回键按"从哪来回哪去"逐级退，与页内「返回」按钮保持一致：
+    // 施工/编辑回它自己的详情页，其余子页面回图纸库。库页不拦截，交给系统退出 App。
+    // 多选态由 LibraryScreen、弹窗由 AlertDialog、编辑器脏数据由 PatternEditorScreen 各自优先处理。
+    BackHandler(enabled = screen != Screen.Library) {
+        screen = when (val s = screen) {
+            is Screen.Detail -> Screen.Library
+            is Screen.Editor -> Screen.Detail(s.id)
+            is Screen.Build -> Screen.Detail(s.id)
+            Screen.Import, Screen.Palette, Screen.About -> Screen.Library
+            Screen.Library -> Screen.Library
+        }
+    }
 
     LaunchedEffect(Unit) {
         var seeded = false

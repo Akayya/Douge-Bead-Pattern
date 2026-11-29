@@ -307,7 +307,7 @@ fun PatternEditorScreen(
         if (exit) onBack()
     }
 
-    // 系统返回键也要"脏就保存"：AppRoot 的 BackHandler 会直接回图纸库，
+    // 系统返回键也要"脏就保存"：AppRoot 的 BackHandler 只负责切页面、不会存盘，
     // 那样画了半天按一下手势就白画了。这里注册得更晚，优先级更高。
     BackHandler {
         if (dirty) save(true) else onBack()

@@ -3,6 +3,7 @@ package com.pindou.app.ui.library
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -159,6 +160,13 @@ fun LibraryScreen(
     val collator = remember { Collator.getInstance(Locale.SIMPLIFIED_CHINESE) }
     val listState = rememberLazyListState()
 
+    // 多选态下系统返回键先退出多选，而不是把整个 App 退到桌面。
+    // 库页时 AppRoot 的 BackHandler 是关闭的，不注册这里就会直接退出 Activity。
+    BackHandler(enabled = selecting) {
+        selecting = false
+        selectedIds = emptySet()
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -272,7 +280,7 @@ fun LibraryScreen(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                     )
                     Text(
-                        text = if (importing) "导入中…" else "导入",
+                        text = if (importing) "导入中…" else "导入图纸",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
