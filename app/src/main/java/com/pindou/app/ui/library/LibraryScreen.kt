@@ -55,9 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.pindou.app.data.Palette
 import com.pindou.app.data.Pattern
@@ -78,6 +80,7 @@ private enum class LibrarySort(val label: String) {
 
 private const val PREFS_NAME = "library_prefs"
 private const val KEY_SORT = "sort"
+private const val KEY_ONBOARDED = "onboarded"
 
 private fun readSort(context: Context): LibrarySort {
     val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -88,6 +91,16 @@ private fun readSort(context: Context): LibrarySort {
 private fun saveSort(context: Context, sort: LibrarySort) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit().putString(KEY_SORT, sort.name).apply()
+}
+
+/** 首次引导是否已被用户关掉。关掉一次就永久记住，不再打扰。 */
+private fun readOnboarded(context: Context): Boolean =
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_ONBOARDED, false)
+
+private fun saveOnboarded(context: Context) {
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit().putBoolean(KEY_ONBOARDED, true).apply()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,6 +139,7 @@ fun LibraryScreen(
     var importing by remember { mutableStateOf(false) }
     var importNotice by remember { mutableStateOf<String?>(null) }
     var scrollTopAfterImport by remember { mutableStateOf(false) }
+    var onboarded by remember { mutableStateOf(readOnboarded(context)) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val collator = remember { Collator.getInstance(Locale.SIMPLIFIED_CHINESE) }
@@ -252,6 +266,16 @@ fun LibraryScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
+            // 首次启动的引导卡：关掉一次就永久不再出现；库为空时让空状态自己说话
+            if (!onboarded && patterns.isNotEmpty()) {
+                OnboardingCard(
+                    onDismiss = {
+                        onboarded = true
+                        saveOnboarded(context)
+                    },
+                )
+            }
+
             if (patterns.isNotEmpty()) {
                 Row(
                     Modifier
@@ -692,6 +716,41 @@ private fun PatternRow(
                 text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                 onClick = { menu = false; onDelete() },
             )
+        }
+    }
+}
+
+/**
+ * 首次启动的引导卡。做成可关闭的卡片而不是弹窗：
+ * 这个 App 的定位是"零打扰"，一进来就糊一个必须点掉的对话框与它冲突。
+ */
+@Composable
+private fun OnboardingCard(onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+        ),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                "第一次用豆格？三步就够",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "1. 右下角「图片转图纸」选一张图，它会数出每个色号要几颗豆子\n" +
+                    "2. 进图纸点「开始施工」，拼一颗勾一颗，退出再进进度还在\n" +
+                    "3. 详情页「导出 A4 PDF」，29 格模式是实物尺寸，打印后能垫在拼豆板下",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 19.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onDismiss) { Text("知道了") }
         }
     }
 }
