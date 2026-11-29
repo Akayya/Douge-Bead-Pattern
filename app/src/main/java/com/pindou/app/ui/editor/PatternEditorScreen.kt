@@ -252,14 +252,8 @@ fun PatternEditorScreen(
     }
 
     fun save(exit: Boolean) {
-        val updated = Pattern(
-            id = pattern.id,
-            name = pattern.name,
-            width = pattern.width,
-            height = pattern.height,
-            paletteId = pattern.paletteId,
+        val updated = pattern.copyWith(
             cells = cells.copyOf(),
-            createdAt = pattern.createdAt,
             updatedAt = System.currentTimeMillis(),
             done = pattern.done,
         )

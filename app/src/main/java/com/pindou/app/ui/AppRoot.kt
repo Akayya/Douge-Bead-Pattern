@@ -18,6 +18,7 @@ import com.pindou.app.data.InventoryStore
 import com.pindou.app.data.PaletteId
 import com.pindou.app.data.PatternFile
 import com.pindou.app.data.PatternStore
+import com.pindou.app.data.PatternTags
 import com.pindou.app.data.PatternThumbCache
 import com.pindou.app.data.SamplePatterns
 import com.pindou.app.data.SnapshotStore
@@ -119,12 +120,9 @@ fun AppRoot() {
             },
             onDuplicate = { p ->
                 val now = System.currentTimeMillis()
-                val copy = Pattern(
+                val copy = p.copyWith(
                     id = Pattern.newId(),
                     name = p.name + " · 副本",
-                    width = p.width,
-                    height = p.height,
-                    paletteId = p.paletteId,
                     cells = p.cells.copyOf(),
                     createdAt = now,
                     updatedAt = now,
@@ -141,6 +139,13 @@ fun AppRoot() {
                 PatternThumbCache.delete(context, p.id)
                 patterns.removeAll { it.id == p.id }
                 snapshotted
+            },
+            // 打标签不算"修改内容"，不动 updatedAt，免得库页按最近更新排序时把图纸顶到最前
+            onSetTags = { p, tags ->
+                val updated = p.copyWith(tags = PatternTags.normalize(tags))
+                PatternStore.save(context, updated)
+                val index = patterns.indexOfFirst { it.id == updated.id }
+                if (index >= 0) patterns[index] = updated
             },
             onRestore = { p ->
                 PatternStore.save(context, p)
@@ -173,17 +178,7 @@ fun AppRoot() {
                     val source = if (localPalette.id == parsed.pattern.paletteId) {
                         parsed.pattern
                     } else {
-                        Pattern(
-                            id = parsed.pattern.id,
-                            name = parsed.pattern.name,
-                            width = parsed.pattern.width,
-                            height = parsed.pattern.height,
-                            paletteId = localPalette.id,
-                            cells = parsed.pattern.cells,
-                            createdAt = parsed.pattern.createdAt,
-                            updatedAt = parsed.pattern.updatedAt,
-                            done = parsed.pattern.done,
-                        )
+                        parsed.pattern.copyWith(paletteId = localPalette.id)
                     }
                     withContext(Dispatchers.IO) {
                         val unknown = PatternFile.unknownColorCount(source, localPalette)

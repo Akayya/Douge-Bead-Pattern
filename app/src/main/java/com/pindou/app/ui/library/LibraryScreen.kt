@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +31,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +62,7 @@ import kotlinx.coroutines.launch
 import com.pindou.app.data.Palette
 import com.pindou.app.data.Pattern
 import com.pindou.app.data.PatternFile
+import com.pindou.app.data.PatternTags
 import com.pindou.app.ui.PatternThumb
 import java.text.Collator
 import java.text.SimpleDateFormat
@@ -106,8 +109,12 @@ fun LibraryScreen(
     onImportPattern: suspend (Uri) -> PatternFile.Outcome = {
         PatternFile.Outcome.Failure("导入功能不可用")
     },
+    onSetTags: (Pattern, List<String>) -> Unit = { _, _ -> },
 ) {
     var renameTarget by remember { mutableStateOf<Pattern?>(null) }
+    var tagTarget by remember { mutableStateOf<Pattern?>(null) }
+    // 标签筛选只在本次会话内有效，和搜索框一样，重启就清空
+    var tagFilter by remember { mutableStateOf<Set<String>>(emptySet()) }
     var deleteTarget by remember { mutableStateOf<Pattern?>(null) }
     var showBlank by remember { mutableStateOf(false) }
     var blankW by remember { mutableStateOf("29") }
@@ -164,8 +171,10 @@ fun LibraryScreen(
 
     // patterns 是 SnapshotStateList，直接在组合里算，增删改名后才会跟着刷新
     val trimmedQuery = query.trim()
+    val allTags = PatternTags.allOf(patterns)
     val visible = patterns
-        .filter { trimmedQuery.isEmpty() || it.name.contains(trimmedQuery, ignoreCase = true) }
+        .filter { PatternTags.matches(it, trimmedQuery) }
+        .let { list -> PatternTags.filter(list, tagFilter) }
         .let { list ->
             when (sort) {
                 LibrarySort.Updated -> list.sortedByDescending { it.updatedAt }
@@ -182,7 +191,7 @@ fun LibraryScreen(
                     Column {
                         Text("豆格", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = if (trimmedQuery.isEmpty()) {
+                            text = if (trimmedQuery.isEmpty() && tagFilter.isEmpty()) {
                                 "色板 $paletteTitle · ${patterns.size} 张图纸"
                             } else {
                                 "色板 $paletteTitle · 找到 ${visible.size} / ${patterns.size} 张"
@@ -255,7 +264,7 @@ fun LibraryScreen(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text("搜索名称") },
+                        placeholder = { Text("搜索名称或标签") },
                         singleLine = true,
                         trailingIcon = {
                             if (query.isNotEmpty()) {
@@ -307,6 +316,25 @@ fun LibraryScreen(
                 }
             }
 
+            // 标签筛选：只列库里真实存在的标签，多选 = 命中任一
+            if (allTags.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(allTags) { tag ->
+                        FilterChip(
+                            selected = tag in tagFilter,
+                            onClick = {
+                                tagFilter = if (tag in tagFilter) tagFilter - tag else tagFilter + tag
+                            },
+                            label = { Text("#$tag", style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
+                }
+            }
+
             when {
                 patterns.isEmpty() -> {
                     Box(
@@ -332,17 +360,29 @@ fun LibraryScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = "没有找到「$trimmedQuery」",
+                                text = if (trimmedQuery.isNotEmpty()) {
+                                    "没有找到「$trimmedQuery」"
+                                } else {
+                                    "没有带「${tagFilter.joinToString("、")}」的图纸"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "换个关键词试试，或者清空搜索。",
+                                text = if (tagFilter.isNotEmpty()) {
+                                    "换个标签，或者清除筛选看全部。"
+                                } else {
+                                    "换个关键词试试，或者清空搜索。"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(4.dp))
-                            TextButton(onClick = { query = "" }) { Text("清空搜索") }
+                            TextButton(onClick = {
+                                query = ""
+                                tagFilter = emptySet()
+                            }) { Text("清除搜索和筛选") }
                         }
                     }
                 }
@@ -361,6 +401,7 @@ fun LibraryScreen(
                                 onRename = { renameTarget = pattern },
                                 onDuplicate = { onDuplicate(pattern) },
                                 onDelete = { deleteTarget = pattern },
+                                onEditTags = { tagTarget = pattern },
                             )
                         }
                     }
@@ -401,6 +442,62 @@ fun LibraryScreen(
                 }) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消") } },
+        )
+    }
+
+    tagTarget?.let { target ->
+        var text by remember(target.id) { mutableStateOf(target.tags.joinToString(" ")) }
+        val typed = remember(text) { PatternTags.parse(text) }
+        AlertDialog(
+            onDismissRequest = { tagTarget = null },
+            title = { Text("标签") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("空格或逗号分隔") },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "最多 ${PatternTags.MAX_TAGS} 个、每个 ${PatternTags.MAX_LEN} 字，超出自动截断。标签只用来在库里筛选，不影响图纸。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val suggestions = allTags.filter { it !in typed }
+                    if (suggestions.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "点一下直接加上",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(suggestions) { tag ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        text = PatternTags.normalize(typed + tag).joinToString(" ")
+                                    },
+                                    label = {
+                                        Text("#$tag", style = MaterialTheme.typography.labelMedium)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetTags(target, PatternTags.parse(text))
+                    tagTarget = null
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { tagTarget = null }) { Text("取消") } },
         )
     }
 
@@ -509,6 +606,7 @@ private fun PatternRow(
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
+    onEditTags: () -> Unit,
 ) {
     val stamp = remember(pattern.updatedAt) {
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(pattern.updatedAt))
@@ -542,6 +640,16 @@ private fun PatternRow(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (pattern.tags.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            // 最多显示 3 个，多的用 +N 收住，避免撑高卡片
+                            text = pattern.tags.take(3).joinToString(" ") { "#$it" } +
+                                if (pattern.tags.size > 3) " +${pattern.tags.size - 3}" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     if (pattern.doneCount > 0) {
                         Spacer(Modifier.height(8.dp))
                         val pct = (pattern.progress * 100).toInt()
@@ -579,6 +687,7 @@ private fun PatternRow(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; onRename() })
             DropdownMenuItem(text = { Text("复制一份") }, onClick = { menu = false; onDuplicate() })
+            DropdownMenuItem(text = { Text("标签…") }, onClick = { menu = false; onEditTags() })
             DropdownMenuItem(
                 text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                 onClick = { menu = false; onDelete() },

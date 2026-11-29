@@ -151,13 +151,9 @@ object PatternFile {
                 suffix++
             }
         }
-        val copy = Pattern(
+        val copy = pattern.copyWith(
             id = id,
             name = name,
-            width = pattern.width,
-            height = pattern.height,
-            paletteId = pattern.paletteId,
-            cells = pattern.cells,
             createdAt = now,
             updatedAt = now,
             done = pattern.done.toMutableSet(),

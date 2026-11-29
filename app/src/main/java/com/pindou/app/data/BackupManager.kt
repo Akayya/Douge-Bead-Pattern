@@ -194,15 +194,9 @@ object BackupManager {
                 copies++
             }
             used.add(id)
-            val item = if (id == pattern.id) pattern else Pattern(
+            val item = if (id == pattern.id) pattern else pattern.copyWith(
                 id = id,
                 name = name,
-                width = pattern.width,
-                height = pattern.height,
-                paletteId = pattern.paletteId,
-                cells = pattern.cells,
-                createdAt = pattern.createdAt,
-                updatedAt = pattern.updatedAt,
                 done = pattern.done.toMutableSet(),
             )
             PatternStore.save(context, item)

@@ -123,14 +123,7 @@ fun BuildModeScreen(
     val usage = remember(pattern.id) { pattern.usage(palette) }
 
     fun persist() {
-        val updated = Pattern(
-            id = pattern.id,
-            name = pattern.name,
-            width = pattern.width,
-            height = pattern.height,
-            paletteId = pattern.paletteId,
-            cells = pattern.cells,
-            createdAt = pattern.createdAt,
+        val updated = pattern.copyWith(
             updatedAt = System.currentTimeMillis(),
             done = done.toMutableSet(),
         )

@@ -143,14 +143,10 @@ fun PatternDetailScreen(
             scope.launch { snackbar.showSnackbar("没有可改的地方") }
             return
         }
-        val updated = Pattern(
-            id = current.id,
-            name = current.name,
+        val updated = current.copyWith(
             width = res.width,
             height = res.height,
-            paletteId = current.paletteId,
             cells = res.cells,
-            createdAt = current.createdAt,
             updatedAt = System.currentTimeMillis(),
             done = mutableSetOf(),
         )
@@ -683,14 +679,8 @@ fun PatternDetailScreen(
                 TextButton(onClick = {
                     showClean = false
                     val res = PatternCleaner.despeckle(current.cells, current.width, current.height, palette, strength)
-                    val updated = Pattern(
-                        id = current.id,
-                        name = current.name,
-                        width = current.width,
-                        height = current.height,
-                        paletteId = current.paletteId,
+                    val updated = current.copyWith(
                         cells = res.cells,
-                        createdAt = current.createdAt,
                         updatedAt = System.currentTimeMillis(),
                         done = current.done,
                     )
@@ -742,14 +732,8 @@ fun PatternDetailScreen(
                         palette,
                         target,
                     )
-                    val updated = Pattern(
-                        id = current.id,
-                        name = current.name,
-                        width = current.width,
-                        height = current.height,
-                        paletteId = current.paletteId,
+                    val updated = current.copyWith(
                         cells = res.cells,
-                        createdAt = current.createdAt,
                         updatedAt = System.currentTimeMillis(),
                         done = current.done,
                     )

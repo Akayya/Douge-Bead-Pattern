@@ -46,6 +46,7 @@ object PatternStore {
         root.put("updatedAt", pattern.updatedAt)
         root.put("cells", JSONArray(pattern.cells.toList()))
         root.put("done", JSONArray(pattern.done.sorted()))
+        root.put("tags", JSONArray(pattern.tags))
         return root.toString()
     }
 
@@ -87,18 +88,29 @@ object PatternStore {
             createdAt = createdAt,
             updatedAt = root.optLong("updatedAt", createdAt),
             done = done,
+            tags = readTags(root),
         )
+    }
+
+    /**
+     * 读标签：旧文件没有这个键就是空列表；非字符串项直接丢弃（备份/分享文件不可信），
+     * 再走 PatternTags.normalize 截断到 6 个 / 10 字。
+     */
+    private fun readTags(root: JSONObject): List<String> {
+        val arr = root.optJSONArray("tags") ?: return emptyList()
+        val raw = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.opt(i)
+            if (item is String && item.isNotBlank()) raw.add(item)
+        }
+        return PatternTags.normalize(raw)
     }
 
     fun delete(context: Context, id: String): Boolean = fileOf(context, id).delete()
 
     fun rename(context: Context, id: String, name: String): Pattern? {
         val p = load(context, id) ?: return null
-        val copy = Pattern(
-            id = p.id, name = name, width = p.width, height = p.height, paletteId = p.paletteId,
-            cells = p.cells, createdAt = p.createdAt, updatedAt = System.currentTimeMillis(),
-            done = p.done.toMutableSet(),
-        )
+        val copy = p.copyWith(name = name, updatedAt = System.currentTimeMillis())
         save(context, copy)
         return copy
     }
@@ -123,6 +135,7 @@ object PatternStore {
             createdAt = root.optLong("createdAt", file.lastModified()),
             updatedAt = root.optLong("updatedAt", file.lastModified()),
             done = done,
+            tags = readTags(root),
         )
     }
 }
