@@ -16,7 +16,11 @@
 
 ## 下载安装
 
-到 [GitHub Releases](https://github.com/Akayya/Douge-Bead-Pattern/releases) 下载最新的 `Douge-<版本>.apk`：
+**国内（推荐）**：[Gitee Releases](https://gitee.com/Akayya/Douge-Bead-Pattern/releases)
+
+**海外 / 开发者**：[GitHub Releases](https://github.com/Akayya/Douge-Bead-Pattern/releases)
+
+两个渠道是同一个安装包，SHA-256 一致，任选其一。
 
 1. 允许浏览器或文件管理器「安装未知来源应用」
 2. 点击 APK 覆盖安装，升级不会丢图纸和施工进度
