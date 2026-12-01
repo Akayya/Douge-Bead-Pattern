@@ -97,6 +97,26 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `Gitee 没有 digest 时从 notes 里取哈希`() {
+        val json = """
+            {"tag_name":"v0.6.38","name":"豆格 0.6.38",
+             "body":"## 校验\nSHA-256 86f8734c322f66ae07d1578e3f925e7098a231b53b1d01e745e726ab812e915e",
+             "assets":[{"name":"Douge-0.6.38.apk","browser_download_url":"https://gitee.com/x.apk"}]}
+        """.trimIndent()
+        val info = UpdateChecker.parseGitee(json)
+        assertEquals(
+            "86f8734c322f66ae07d1578e3f925e7098a231b53b1d01e745e726ab812e915e",
+            info?.sha256,
+        )
+    }
+
+    @Test
+    fun `notes 里没有哈希时返回 null`() {
+        assertNull(UpdateChecker.extractSha256("## 新增\n- 只是更新"))
+        assertNull(UpdateChecker.extractSha256("SHA-256 abc"))
+    }
+
+    @Test
     fun `空 JSON 不会崩，返回 null`() {
         assertNull(UpdateChecker.parseGitee(""))
         assertNull(UpdateChecker.parseGitHub("{}"))

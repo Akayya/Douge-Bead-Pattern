@@ -4,6 +4,8 @@
     <!-- 「检查更新」要在用户点按钮时访问 Gitee / GitHub 的 Release 接口；
          除此之外 App 不发起任何网络请求，也不上传任何数据。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 应用内下载完 APK 后拉起系统安装器；真正安装仍由系统界面让用户确认。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"

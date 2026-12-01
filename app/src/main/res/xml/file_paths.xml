@@ -3,4 +3,8 @@
     <cache-path
         name="share"
         path="share/" />
+    <!-- 应用内更新：下载到 cache/update，再交给系统安装器 -->
+    <cache-path
+        name="update"
+        path="update/" />
 </paths>

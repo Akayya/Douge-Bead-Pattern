@@ -94,13 +94,14 @@ object UpdateChecker {
         val tag = root.optString("tag_name").trim()
         if (tag.isEmpty()) return null
         val apk = findApk(root.optJSONArray("assets")) ?: return null
+        val body = root.optString("body").trim()
         ReleaseInfo(
             versionName = normalizeVersion(tag),
             title = root.optString("name").ifBlank { tag },
-            notes = root.optString("body").trim(),
+            notes = body,
             downloadUrl = apk.optString("browser_download_url").trim(),
             sizeBytes = apk.optLong("size", 0L).takeIf { it > 0 },
-            sha256 = null,
+            sha256 = extractSha256(body),
             source = ReleaseInfo.Source.Gitee,
         )
     }.getOrNull()
@@ -110,6 +111,7 @@ object UpdateChecker {
         val tag = root.optString("tag_name").trim()
         if (tag.isEmpty()) return null
         val apk = findApk(root.optJSONArray("assets")) ?: return null
+        val body = root.optString("body").trim()
         val digest = apk.optString("digest").trim()
             .removePrefix("sha256:")
             .lowercase()
@@ -117,13 +119,24 @@ object UpdateChecker {
         ReleaseInfo(
             versionName = normalizeVersion(tag),
             title = root.optString("name").ifBlank { tag },
-            notes = root.optString("body").trim(),
+            notes = body,
             downloadUrl = apk.optString("browser_download_url").trim(),
             sizeBytes = apk.optLong("size", 0L).takeIf { it > 0 },
-            sha256 = digest,
+            sha256 = digest ?: extractSha256(body),
             source = ReleaseInfo.Source.GitHub,
         )
     }.getOrNull()
+
+    /**
+     * Gitee 接口没有 digest 字段，从 release notes 里找 `SHA-256 <64 位>`。
+     * 老版本 notes 可能没写，返回 null，下载时就只靠签名校验。
+     */
+    internal fun extractSha256(notes: String): String? {
+        val match = SHA256_PATTERN.find(notes) ?: return null
+        return match.groupValues[1].lowercase()
+    }
+
+    private val SHA256_PATTERN = Regex("SHA-?256[^0-9a-fA-F]{0,24}([0-9a-fA-F]{64})")
 
     // ---- 内部实现 ----
 
