@@ -27,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ import java.util.Locale
 @Composable
 internal fun UpdateCard(currentVersion: String) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<UiState>(UiState.Idle) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -296,11 +299,9 @@ internal fun UpdateCard(currentVersion: String) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    Text(
-                        "也可以点下面的「下载最新版」到发布页手动下载。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    TextButton(onClick = { openReleasesPage(uriHandler) }) {
+                        Text("在浏览器打开发布页", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
 
                 is UiState.DownloadFailed -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -317,11 +318,9 @@ internal fun UpdateCard(currentVersion: String) {
                             Text("返回", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    Text(
-                        "装不上时也可以点下面的「下载最新版」，到发布页用浏览器下载。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    TextButton(onClick = { openReleasesPage(uriHandler) }) {
+                        Text("装不上？在浏览器打开发布页", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
 
@@ -423,4 +422,13 @@ private fun describeFailure(failure: AppUpdater.Failure): String = when (failure
         "${failure.detail}，已拒绝安装。为安全起见请不要安装这个包。"
     is AppUpdater.Failure.NoInstaller -> failure.detail
     is AppUpdater.Failure.Unknown -> failure.detail
+}
+
+/** 发布页：国内优先 Gitee，打不开再回退 GitHub。 */
+private const val GITEE_RELEASES_URL = "https://gitee.com/Akayya/Douge-Bead-Pattern/releases"
+private const val GITHUB_RELEASES_URL = "https://github.com/Akayya/Douge-Bead-Pattern/releases"
+
+private fun openReleasesPage(handler: UriHandler) {
+    val opened = runCatching { handler.openUri(GITEE_RELEASES_URL) }.isSuccess
+    if (!opened) runCatching { handler.openUri(GITHUB_RELEASES_URL) }
 }

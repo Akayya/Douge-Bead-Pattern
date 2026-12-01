@@ -48,7 +48,6 @@ fun AboutScreen(
     onBackupImported: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val version = remember {
@@ -104,26 +103,6 @@ fun AboutScreen(
             }
 
             UpdateCard(currentVersion = version)
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        // 国内优先 Gitee，打不开再回退 GitHub；只交给浏览器，App 自身不联网
-                        val opened = runCatching { uriHandler.openUri(GITEE_RELEASES_URL) }.isSuccess
-                        if (!opened) runCatching { uriHandler.openUri(GITHUB_RELEASES_URL) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("下载最新版", style = MaterialTheme.typography.labelLarge)
-                }
-                Text(
-                    text = "国内用 Gitee，海外用 GitHub，两个渠道是同一个安装包",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
 
             BackupCard(
                 patternCount = patternCount,
@@ -237,10 +216,6 @@ private fun SupportCard() {
 /** 爱发电主页：主域名 afdian.com，ifdian.net 作为备用（个别网络下主站可能打不开）。 */
 private const val AFDIAN_URL = "https://afdian.com/a/Akayya"
 private const val AFDIAN_BACKUP_URL = "https://ifdian.net/a/Akayya"
-
-/** 下载页：国内优先 Gitee，GitHub 作为海外入口与失败回退。 */
-private const val GITEE_RELEASES_URL = "https://gitee.com/Akayya/Douge-Bead-Pattern/releases"
-private const val GITHUB_RELEASES_URL = "https://github.com/Akayya/Douge-Bead-Pattern/releases"
 
 /** 项目开源地址。 */
 private const val GITHUB_URL = "https://github.com/Akayya/Douge-Bead-Pattern"
