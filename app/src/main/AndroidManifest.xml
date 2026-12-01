@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 「检查更新」要在用户点按钮时访问 Gitee / GitHub 的 Release 接口；
+         除此之外 App 不发起任何网络请求，也不上传任何数据。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

@@ -103,6 +103,8 @@ fun AboutScreen(
                 )
             }
 
+            UpdateCard(currentVersion = version)
+
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                     onClick = {
