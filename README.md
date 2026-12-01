@@ -3,13 +3,12 @@
 # 豆格 · Douge
 
 **把一张图变成可以照着拼的拼豆图纸。**
-纯离线 · 免登录 · 无广告 · 不申请权限
+免登录 · 无广告 · 功能全免费
 
 [![Release](https://img.shields.io/github/v/release/Akayya/Douge-Bead-Pattern?style=flat-square&color=6C4BF4)](https://github.com/Akayya/Douge-Bead-Pattern/releases)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
-![Offline](https://img.shields.io/badge/Offline-100%25-2f3640?style=flat-square)
 [![License](https://img.shields.io/github/license/Akayya/Douge-Bead-Pattern?style=flat-square&color=6C4BF4)](LICENSE)
-[![爱发电](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%90%83%E4%B8%AA%E9%9D%A2%E5%8C%85-946ce6?style=flat-square)](https://ifdian.net/a/Akayya)
+[![爱发电](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%90%83%E4%B8%AA%E9%9D%A2%E5%8C%85-946ce6?style=flat-square)](https://afdian.com/a/Akayya)
 
 </div>
 
@@ -108,11 +107,11 @@ Android 11（API 30）及以上即可。
 
 ## 隐私
 
-没有网络权限，不上传任何内容，也不收集使用数据。导出、备份、分享全部通过系统文件选择器或系统分享面板完成，文件只落在你选的位置。
+不上传任何内容，也不收集使用数据。导出、备份、分享全部通过系统文件选择器或系统分享面板完成，文件只落在你选的位置。
 
 ## 赞助
 
-如果它帮你省了点时间，可以 [给作者一份面包](https://ifdian.net/a/Akayya)。纯自愿，不影响任何功能，不打赏也照常更新。
+如果它帮你省了点时间，可以 [给作者一份面包](https://afdian.com/a/Akayya)。纯自愿，不影响任何功能，不打赏也照常更新。
 
 ## 致谢
 

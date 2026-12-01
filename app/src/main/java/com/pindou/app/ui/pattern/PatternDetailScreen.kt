@@ -591,7 +591,7 @@ fun PatternDetailScreen(
             item {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(
-                    "合计 ${current.beadCount} 颗 / ${usage.size} 色。编辑、施工模式在 M3 接上，导出在 M4。",
+                    "合计 ${current.beadCount} 颗 / ${usage.size} 色。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
