@@ -148,6 +148,7 @@ fun AboutScreen(
             InfoCard(
                 title = "开源许可",
                 lines = listOf(
+                    "豆格本体：MIT License（Copyright (c) 2026 Akayya）",
                     "界面：Jetpack Compose（Apache-2.0）",
                     "色板数据：pindou-color-data（MIT，Copyright (c) 2026 HansBug）",
                 ),

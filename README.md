@@ -117,9 +117,13 @@ Android 11（API 30）及以上即可。
 
 如果它帮你省了点时间，可以 [给作者一份面包](https://afdian.com/a/Akayya)。纯自愿，不影响任何功能，不打赏也照常更新。
 
+## 许可证
+
+本项目以 **MIT License** 开源，版权归 Akayya 所有（全文见 [LICENSE](LICENSE)）。你可以自由使用、修改、分发，包括商业用途，只需保留版权声明和许可声明。
+
 ## 致谢
 
 - 色板数据来自 [HansBug/pindou-color-data](https://github.com/HansBug/pindou-color-data)（MIT License）
-- 项目以 [MIT License](LICENSE) 开源，有问题或想法欢迎直接开 Issue
+- 有问题或想法欢迎直接开 Issue
 
 <div align="center"><sub>慢慢拼，拼顺手。🍃</sub></div>
