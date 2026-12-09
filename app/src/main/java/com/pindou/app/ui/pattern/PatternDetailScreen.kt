@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -119,6 +120,9 @@ fun PatternDetailScreen(
     var sharingFile by remember { mutableStateOf(false) }
     var reduceTo by remember { mutableFloatStateOf(6f) }
     var strength by remember { mutableStateOf(PatternCleaner.Strength.MEDIUM) }
+    // 色号明细默认只铺开用量最多的几条，点「展开」才全列：
+    // 这一页本来就要滚很久，把最占地方的一块先收住
+    var showAllColors by remember(pattern.id) { mutableStateOf(false) }
     // 详情页的一次性操作（去杂点 / 减色 / 画布变换）都会覆盖原图，
     // 这里存一份改动前的快照，给「撤销上一步」用；只保留一步，够救命就行。
     var undoPattern by remember(pattern.id) { mutableStateOf<Pattern?>(null) }
@@ -129,6 +133,7 @@ fun PatternDetailScreen(
     }
 
     val usage = current.usage(palette)
+    val shownUsage = if (showAllColors) usage else usage.take(COLLAPSED_COLORS)
     // 只统计「记过库存」且不够的色号；没记过的不算缺口
     val shortages = usage.mapNotNull { item ->
         val have = inventory.count(current.paletteId, item.color.code) ?: return@mapNotNull null
@@ -197,6 +202,24 @@ fun PatternDetailScreen(
                 title = { Text(current.name, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = { TextButton(onClick = onBack) { Text("返回") } },
             )
+        },
+        // 「开始施工」是这一页唯一的高频动作，吸在底部常驻：
+        // 原来它排在预览、统计、成本之后，小屏上要滚一屏才够得着
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Button(
+                        onClick = onBuild,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("开始施工", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { inner ->
@@ -294,16 +317,6 @@ fun PatternDetailScreen(
                 }
             }
 
-            item {
-                Button(
-                    onClick = onBuild,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text("开始施工", style = MaterialTheme.typography.titleMedium)
-                }
-            }
-
             if (undoPattern != null) {
                 item {
                     OutlinedButton(
@@ -314,6 +327,8 @@ fun PatternDetailScreen(
                     }
                 }
             }
+
+            item { SectionTitle("调整图纸", "改动会直接覆盖这张图，可以撤销上一步") }
 
             item {
                 Row(
@@ -358,6 +373,8 @@ fun PatternDetailScreen(
                     Text("换成别的色板")
                 }
             }
+
+            item { SectionTitle("导出与分享", "文件只落在你选的位置，不联网") }
 
             item {
                 Row(
@@ -536,7 +553,7 @@ fun PatternDetailScreen(
                 )
             }
 
-            items(usage) { item ->
+            items(shownUsage) { item ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -584,6 +601,23 @@ fun PatternDetailScreen(
                                 },
                             )
                         }
+                    }
+                }
+            }
+
+            if (usage.size > COLLAPSED_COLORS) {
+                item {
+                    TextButton(
+                        onClick = { showAllColors = !showAllColors },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (showAllColors) {
+                                "收起，只看前 $COLLAPSED_COLORS 色"
+                            } else {
+                                "展开全部 ${usage.size} 色"
+                            },
+                        )
                     }
                 }
             }
@@ -1037,6 +1071,31 @@ private fun CanvasAction(label: String, onClick: () -> Unit) {
             .padding(vertical = 10.dp),
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** 色号明细收起时铺开的条数：用量排在前面的几个已经够判断"这图好不好拼"。 */
+private const val COLLAPSED_COLORS = 8
+
+/**
+ * 分组小标题。详情页原来把预览、统计、操作、导出、色号表平铺成一长条，
+ * 中段的操作和导出很容易被滚过去；加标题是为了让"下面还有一组东西"一眼可见。
+ */
+@Composable
+private fun SectionTitle(title: String, hint: String? = null) {
+    Column(Modifier.padding(top = 8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (hint != null) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

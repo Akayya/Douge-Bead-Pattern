@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -118,7 +119,21 @@ fun PaletteScreen(
     var paletteImport by remember { mutableStateOf<PaletteCsv.Parsed?>(null) }
     var paletteImportTitle by remember { mutableStateOf("") }
     var deletePalette by remember { mutableStateOf<Palette?>(null) }
-    val shown = if (group == null) palette.colors else palette.colors.filter { it.group == group }
+    // 按色号或 HEX 找色：221 色纯滚动太慢，色系 chip 又只能粗筛
+    var colorQuery by remember(palette.id) { mutableStateOf("") }
+    val trimmedQuery = colorQuery.trim()
+    val shown = palette.colors
+        .let { list -> if (group == null) list else list.filter { it.group == group } }
+        .let { list ->
+            if (trimmedQuery.isEmpty()) {
+                list
+            } else {
+                list.filter {
+                    it.code.contains(trimmedQuery, ignoreCase = true) ||
+                        it.hex.contains(trimmedQuery, ignoreCase = true)
+                }
+            }
+        }
 
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -279,6 +294,21 @@ fun PaletteScreen(
                 }
             }
 
+            OutlinedTextField(
+                value = colorQuery,
+                onValueChange = { colorQuery = it.take(12) },
+                singleLine = true,
+                placeholder = { Text("搜色号或 HEX，比如 A12、F73D48") },
+                trailingIcon = {
+                    if (colorQuery.isNotEmpty()) {
+                        TextButton(onClick = { colorQuery = "" }) { Text("清除") }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
             Text(
                 "点色块切换「我有 / 没有」；长按记库存或校准颜色（屏幕色和实物豆子对不上时用）",
                 style = MaterialTheme.typography.bodySmall,
@@ -337,6 +367,17 @@ fun PaletteScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (shown.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "没有匹配「$trimmedQuery」的色号" +
+                                if (group != null) "（当前只看了「${PaletteGroups.name(group!!)}」这一组）" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
                 items(shown) { color ->
                     ColorCell(
                         color = color,

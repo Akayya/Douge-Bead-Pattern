@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -60,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -886,7 +888,19 @@ private fun PatternRow(
                     onClick = { if (selecting) onToggleSelect() else onClick() },
                     onLongClick = if (selecting) null else ({ menu = true }),
                 ),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            // 多选态下靠边框 + 底色明确"这张被选中了"，只靠左上角的勾太弱
+            colors = CardDefaults.cardColors(
+                containerColor = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+            ),
+            border = if (selected) {
+                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
             Row(
@@ -897,21 +911,29 @@ private fun PatternRow(
                     Checkbox(checked = selected, onCheckedChange = null)
                     Spacer(Modifier.width(2.dp))
                 }
-                PatternThumb(pattern = pattern, palette = palette, size = 64.dp)
+                PatternThumb(pattern = pattern, palette = palette, size = 68.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(pattern.name, style = MaterialTheme.typography.titleMedium)
+                    // 名称是卡片里唯一需要被一眼扫到的信息：加粗、单行、长名省略，
+                    // 下面的规格和时间都降一级，避免四个字号差不多互相抢
+                    Text(
+                        text = pattern.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "${pattern.width} × ${pattern.height} · ${pattern.beadCount} 颗 · ${pattern.usage(palette).size} 色",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = "更新 $stamp",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     )
                     if (pattern.tags.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))

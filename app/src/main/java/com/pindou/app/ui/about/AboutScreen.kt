@@ -102,8 +102,10 @@ fun AboutScreen(
                 )
             }
 
+            GroupTitle("版本更新")
             UpdateCard(currentVersion = version)
 
+            GroupTitle("数据安全")
             BackupCard(
                 patternCount = patternCount,
                 onImported = onDataRestored,
@@ -116,6 +118,7 @@ fun AboutScreen(
                 onRestored = onDataRestored,
             )
 
+            GroupTitle("关于这个 App")
             SupportCard()
 
             InfoCard(
@@ -149,9 +152,24 @@ fun AboutScreen(
     }
 }
 
+/**
+ * 分组小标题。关于页原来把更新、备份、快照、赞助、许可五块卡片平铺着往下排，
+ * 滚到底才知道还有「开源许可」；加标题是为了让"这页还剩什么"一眼可见。
+ */
+@Composable
+private fun GroupTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+}
+
 @Composable
 private fun SupportCard() {
     val uriHandler = LocalUriHandler.current
+
 
     Surface(
         shape = RoundedCornerShape(20.dp),

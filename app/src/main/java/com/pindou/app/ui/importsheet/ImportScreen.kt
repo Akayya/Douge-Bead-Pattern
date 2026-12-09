@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pindou.app.data.ImageToPattern
 import com.pindou.app.data.Palette
@@ -240,6 +241,38 @@ fun ImportScreen(
                     }) { Text("选图") }
                 },
             )
+        },
+        // 「保存到图纸库」吸在底部常驻，并带一行预览摘要：
+        // 参数区要滚很久，原来按钮压在最底下，首屏看不到下一步在哪
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(
+                        text = when {
+                            bitmap == null -> "先选一张图"
+                            generating -> "正在生成预览…"
+                            preview == null -> previewStats.ifEmpty { "当前参数出不了图" }
+                            else -> previewStats
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    Button(
+                        onClick = {
+                            val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
+                            saveName = "图片 · $stamp"
+                            showSaveDialog = true
+                        },
+                        enabled = preview != null && !generating,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
+                        Text("保存到图纸库", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
         },
     ) { inner ->
         Column(modifier = Modifier.fillMaxSize().padding(inner)) {
@@ -444,18 +477,8 @@ fun ImportScreen(
                     )
                 }
 
-                Button(
-                    onClick = {
-                        val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
-                        saveName = "图片 · $stamp"
-                        showSaveDialog = true
-                    },
-                    enabled = preview != null && !generating,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) {
-                    Text("保存到图纸库", style = MaterialTheme.typography.titleSmall)
-                }
-                Spacer(Modifier.height(20.dp))
+                // 保存按钮已经吸在底部，这里只留一点余量，避免最后一张卡片被底栏压住
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
