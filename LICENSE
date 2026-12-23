@@ -1,4 +1,4 @@
-MIT License
+MIT License (MIT-NC: No Claude / No Anthropic)
 
 Copyright (c) 2026 Akayya
 
@@ -11,6 +11,17 @@ furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
+
+ADDITIONAL RESTRICTION: NO CLAUDE / NO ANTHROPIC
+
+The permissions granted above do not extend to Anthropic PBC, its affiliates,
+or any of their products and services (including Claude and Claude Code).
+Anthropic PBC, its affiliates, and anyone acting on their behalf may not use,
+copy, modify, merge, publish, distribute, sublicense, or sell the Software or
+any derivative work of it, whether obtained directly or through a third party.
+
+This restriction is an additional condition of this License. If you do not
+accept it, you may not use the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

@@ -7,7 +7,7 @@
 
 [![Release](https://img.shields.io/github/v/release/Akayya/Douge-Bead-Pattern?style=flat-square&color=6C4BF4)](https://github.com/Akayya/Douge-Bead-Pattern/releases)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
-[![License](https://img.shields.io/github/license/Akayya/Douge-Bead-Pattern?style=flat-square&color=6C4BF4)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT--NC-6C4BF4?style=flat-square)](LICENSE)
 [![爱发电](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%90%83%E4%B8%AA%E9%9D%A2%E5%8C%85-946ce6?style=flat-square)](https://afdian.com/a/Akayya)
 
 </div>
@@ -119,7 +119,7 @@ Android 11（API 30）及以上即可。
 
 ## 许可证
 
-本项目以 **MIT License** 开源，版权归 Akayya 所有（全文见 [LICENSE](LICENSE)）。你可以自由使用、修改、分发，包括商业用途，只需保留版权声明和许可声明。
+本项目基于 **MIT License**，并附加“禁止 Claude / Anthropic 使用”的限制（全文见 [LICENSE](LICENSE)）。版权归 Akayya 所有；你可以自由使用、修改、分发，但必须保留版权声明与许可声明。这是自定义条款，不属于 OSI 认可的标准许可证。
 
 ## 致谢
 
